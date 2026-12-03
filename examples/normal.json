@@ -1,0 +1,9 @@
+{
+  "report": {
+    "verdict": "PASS",
+    "rows": [
+      {"code": "01", "reading": {"value": "12.30", "unit": "kg"}},
+      {"code": "1", "reading": {"value": "0.08", "unit": "kg"}}
+    ]
+  }
+}

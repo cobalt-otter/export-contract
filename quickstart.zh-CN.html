@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>ExportContract · 导出文件核对指南</title>
+<style>
+:root{color:#173337;background:#f5f4ee;font:17px/1.7 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;--teal:#00655a;--rule:#c5d1c9;--paper:#fffefa}
+*{box-sizing:border-box}body{margin:0}main,header,footer{max-width:58rem;margin:auto;padding-inline:clamp(1.2rem,5vw,4rem)}
+header{padding-top:2.5rem;padding-bottom:2rem;border-bottom:1px solid var(--rule)}
+.brand{display:flex;align-items:center;gap:.6rem;font:700 1rem/1.5 ui-monospace,monospace;color:var(--teal)}.mark{width:1rem;height:1rem;border:3px solid currentColor;border-radius:3px;box-shadow:inset 0 0 0 2px var(--paper);background:currentColor}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(2rem,5vw,3.15rem);line-height:1.22;letter-spacing:-.04em;margin:1.25rem 0 .8rem}
+h2{font-size:1.5rem;line-height:1.4;margin-bottom:.7rem}h3{font-size:1.05rem;margin:1rem 0 .35rem}p+p{margin-top:.75rem}
+nav{display:flex;flex-wrap:wrap;gap:.35rem 1rem;margin-top:1rem}a{color:var(--teal);text-underline-offset:3px}
+main{padding-top:.5rem}section{padding:1.8rem 0;border-bottom:1px solid var(--rule);scroll-margin-top:1rem}
+code,pre,kbd,output{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}code{overflow-wrap:anywhere;font-size:.9em}pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:.9rem 1.1rem;background:#143632;color:#f7fff8;border-radius:.4rem;line-height:1.5;font-size:.86rem;margin:.5rem 0 .85rem}
+.tablebox{overflow-x:auto;margin:.8rem 0}table{width:100%;border-collapse:collapse;background:var(--paper);text-align:left}th,td{padding:.5rem .7rem;border-bottom:1px solid var(--rule);vertical-align:top}
+th{color:#39554f;font-weight:650;font-size:.9rem}tbody tr:last-child td{border-bottom:0}
+details{margin:.7rem 0;padding:.55rem .8rem;border:1px solid var(--rule);border-radius:.3rem;background:var(--paper)}summary{cursor:pointer;font-weight:650}
+fieldset{border:0;padding:0;margin:0}legend,label{font-size:.92rem;font-weight:650}select{max-width:100%;padding:.45rem .6rem;font:inherit;color:inherit;background:var(--paper);border:1px solid #769087;border-radius:.25rem}
+.output{padding:.8rem 1rem;border-left:4px solid var(--teal);background:#e8efe7}.output strong{display:block}
+ul,ol{padding-left:1.45rem}li+li{margin-top:.35rem}footer{padding-block:1.4rem 2.2rem;font-size:.9rem}
+[hidden]{display:none!important}:focus-visible{outline:3px solid #9b5100;outline-offset:3px}
+@media(max-width:480px){:root{font-size:16px}th,td{padding:.4rem}.brand{font-size:.9rem}}
+@media print{:root{font-size:11pt;background:white}header,main,footer{max-width:none;padding-inline:0}nav,#picker{display:none}pre{background:#f1f1f1;color:#111}.tablebox{overflow:visible}section{padding:1rem 0}}
+</style>
+</head>
+<body>
+<header>
+<div class="brand"><span class="mark" aria-hidden="true"></span>ExportContract <span>1.0.0</span></div>
+<h1>核对同一次导出的 CSV 与 JSON</h1>
+<p>两份文件都显示两条记录，货号 <code>01</code> 的重量却可能多了 <code>0.01 kg</code>。用独立编写的预期清单逐个核对，可以找出哪份文件、哪条记录、哪个字段出了问题。</p>
+<nav aria-label="本页目录"><a href="#run">运行示例</a><a href="#cases">复现差异</a><a href="#contract">编写清单</a><a href="#downloads">核对下载文件</a></nav>
+</header>
+<main>
+<section id="run">
+<h2>运行第一组核对</h2>
+<p>解压项目源码，在含有 <code>export_contract.py</code> 的目录打开终端。只需 Python 3.9 或更高版本，可以离线运行。示例里的货号和重量均为虚构数据。</p>
+<div class="tablebox"><table><caption>预期清单中的两条记录</caption><thead><tr><th scope="col">货号（字符串）</th><th scope="col">重量（两位小数）</th><th scope="col">单位</th></tr></thead><tbody><tr><td><code>01</code></td><td><code>12.30</code></td><td>kg</td></tr><tr><td><code>1</code></td><td><code>0.08</code></td><td>kg</td></tr></tbody></table></div>
+<h3>macOS 或 Linux</h3>
+<pre>python3 export_contract.py --manifest examples/expectation.json --csv examples/normal.csv --json examples/normal.json</pre>
+<h3>Windows PowerShell</h3>
+<pre>py -3 export_contract.py --manifest examples/expectation.json --csv examples/normal.csv --json examples/normal.json</pre>
+<div class="output"><strong>预期结果</strong><output>PASS (verdict agreement: verified)</output><p>退出码为 0。CSV 每行的 <code>Verdict</code> 和 JSON 的 <code>report.verdict</code> 都提供了 <code>PASS</code>。</p></div>
+</section>
+<section id="cases">
+<h2>复现一个差异</h2>
+<p>保留同一份清单，每次只替换下表指定的文件。退出码可直接用于自动验收。在命令末尾添加 <code>--format json</code> 后，程序会返回结构化报告。</p>
+<div id="picker" hidden><h3>生成示例命令</h3>
+<label for="case">案例</label> <select id="case"><option value="0">重量被改写</option><option value="1">货号丢失前导零</option><option value="2">总判定相反</option><option value="3">JSON 被截断</option><option value="4">缺少总判定</option></select>
+<label for="platform">系统</label> <select id="platform"><option value="python3">macOS / Linux</option><option value="py -3">Windows</option></select>
+<pre id="cmd" aria-live="polite"></pre></div>
+<div class="tablebox"><table><thead><tr><th scope="col">替换文件（位于 examples/）</th><th scope="col">退出码</th><th scope="col">判断依据</th></tr></thead><tbody>
+<tr><td><code>changed-value.csv</code></td><td>1</td><td>两行仍在，货号 01 的重量变为 12.31。</td></tr>
+<tr><td><code>stripped-code.csv</code></td><td>1</td><td>两个货号都变成 1，原来的 01 缺失。</td></tr>
+<tr><td><code>wrong-verdict.json</code></td><td>1</td><td>行数据正确，JSON 总判定却变成 FAIL。</td></tr>
+<tr><td><code>malformed.json</code></td><td>2</td><td>JSON 内容被截断，解析器报告出错位置。</td></tr>
+<tr><td><code>unavailable-verdict.json</code></td><td>3</td><td>行数据正确，JSON 缺少总判定，一致性为 unverified。</td></tr>
+</tbody></table></div>
+<p>例如，重量错误的报告在 <code>issues</code> 中给出 <code>file</code>、<code>field</code>、行号和主键。总状态 <code>fail</code> 与 <code>verdict_agreement</code> 可以不同，后者只描述总判定的证据。</p>
+</section>
+<section id="contract">
+<h2>把业务预期写进清单</h2>
+<p>先根据已知测试用例写出应当交付的内容，再运行导出。这样即使 CSV 和 JSON 同时把重量写成 12.31，二者也都会被指出。</p>
+<details><summary>查看本例完整预期清单</summary>
+<pre>{
+  "version": 1,
+  "key": "code",
+  "json_rows": ["report", "rows"],
+  "fields": {
+    "code":  {"type": "string",  "csv": "Code",  "json": ["code"]},
+    "value": {"type": "decimal", "csv": "Value", "json": ["reading", "value"], "scale": 2},
+    "unit":  {"type": "string",  "csv": "Unit",  "json": ["reading", "unit"]}
+  },
+  "rows": [
+    {"code": "01", "value": "12.30", "unit": "kg"},
+    {"code": "1",  "value": "0.08",  "unit": "kg"}
+  ],
+  "verdict": {"expected": "PASS", "csv": "Verdict", "json": ["report", "verdict"]}
+}</pre></details>
+<ul>
+<li><strong>定位记录。</strong> <code>json_rows</code> 从 JSON 根对象找到记录数组。字段中的 <code>json</code> 从每条记录出发，按数组里的字面名称逐层读取。<code>csv</code> 写实际列名。</li>
+<li><strong>找对主键。</strong> <code>rows</code> 决定预期数量和唯一键。顺序可以变化。字符串逐字匹配，数字型 JSON 键值 <code>1</code> 无法代替字符串 <code>"1"</code>。</li>
+<li><strong>检查单位和精度。</strong> 把单位作为单独的字符串字段。清单中的小数使用字符串。<code>scale: 2</code> 要求恰好两位小数，<code>12.3</code> 和科学计数法均会报错。导出中的 JSON 数字按原始数字文本解析。</li>
+<li><strong>如实处理总判定。</strong> CSV 使用逐行重复的判定列，JSON 使用根对象下的判定路径。某种格式无法提供判定时，把对应选择器设成 <code>null</code>。部分证据缺失时，一致性为 <code>unverified</code>；已经发现的矛盾仍使整次核对失败。</li>
+</ul>
+</section>
+<section id="downloads">
+<h2>换成浏览器下载的实际文件</h2>
+<ol><li>在应用中打开同一个已保存的合成测试用例，固定筛选条件、版本或批次，再下载 CSV 和 JSON。若两者都有批次字段，可将它加入清单。</li>
+<li>保留下载的原文件。表格软件重新保存 CSV 时可能会把 <code>01</code> 改成 <code>1</code>。带空格的路径请加双引号。</li>
+<li>将命令中的三个路径换成这次的预期清单、CSV 和 JSON。完整通过对应退出码 0。如果已有 Playwright 测试，等两个 download 都保存完毕，再用相同命令核对。</li></ol>
+<details><summary>查看退出码和诊断</summary><p>macOS 和 Linux 可在运行命令后立即输入 <code>echo $?</code>，PowerShell 输入 <code>$LASTEXITCODE</code>。0 为通过，1 为可解析但与预期不符，2 为输入或调用无效，3 为行数据通过但判定证据不完整。自动化可读取 JSON 的 <code>status</code> 和 <code>issues</code>。</p></details>
+</section>
+</main>
+<footer>项目内附 <a href="README.md" lang="en">README</a>、<a href="examples/expectation.json">预期清单</a>和 <a href="LICENSE">MIT 许可证</a>。</footer>
+<script>
+"use strict";
+const cases = [
+  ["changed-value.csv", "normal.json"],
+  ["stripped-code.csv", "normal.json"],
+  ["normal.csv", "wrong-verdict.json"],
+  ["normal.csv", "malformed.json"],
+  ["normal.csv", "unavailable-verdict.json"]
+];
+const choice = document.getElementById("case");
+const platform = document.getElementById("platform");
+function showCommand() {
+  const [csv, json] = cases[Number(choice.value)];
+  document.getElementById("cmd").textContent = platform.value +
+    " export_contract.py --manifest examples/expectation.json --csv examples/" +
+    csv + " --json examples/" + json + " --format json";
+}
+choice.addEventListener("change", showCommand);
+platform.addEventListener("change", showCommand);
+showCommand();
+document.getElementById("picker").hidden = false;
+</script>
+</body>
+</html>

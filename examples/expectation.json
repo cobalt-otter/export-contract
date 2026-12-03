@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "key": "code",
+  "json_rows": ["report", "rows"],
+  "fields": {
+    "code": {"type": "string", "csv": "Code", "json": ["code"]},
+    "value": {
+      "type": "decimal",
+      "scale": 2,
+      "csv": "Value",
+      "json": ["reading", "value"]
+    },
+    "unit": {"type": "string", "csv": "Unit", "json": ["reading", "unit"]}
+  },
+  "rows": [
+    {"code": "01", "value": "12.30", "unit": "kg"},
+    {"code": "1", "value": "0.08", "unit": "kg"}
+  ],
+  "verdict": {
+    "expected": "PASS",
+    "csv": "Verdict",
+    "json": ["report", "verdict"]
+  }
+}

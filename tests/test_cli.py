@@ -326,6 +326,31 @@ class ExportContractCLI(unittest.TestCase):
         self.assertEqual(report["verdict_agreement"], "unverified")
         self.assert_issue(report, csv, "verdict")
 
+    def test_semicolon_export_explains_how_to_reexport_without_changing_status(self):
+        for header, value, code, status, count in (
+            ("Code;Value;Unit;Verdict", "12.30", 1, "fail", 4),
+            ("Code;Value;Unit;Verdict", "12,30", 2, "invalid", 1),
+            ('"Code";"Value";"Unit";"Verdict"', "12.30", 2, "invalid", 1),
+        ):
+            with self.subTest(header=header, value=value):
+                source = self.variant("regional.csv", f"\ufeff{header}\r\n01;{value};kg;PASS\r\n1;0.08;kg;PASS\r\n")
+                report = self.check(code, status, csv=source)
+                self.assertEqual(report["issue_count"], count)
+                message = report["issues"][0]["message"]
+                self.assertIn("semicolon", message)
+                self.assertIn("comma-separated", message)
+                text = run_cli("--manifest", EXPECTATION, "--csv", source, "--json", NORMAL_JSON)
+                self.assertEqual(text.returncode, code)
+                self.assertIn(message, text.stdout)
+                self.assertEqual(text.stdout.count("semicolon"), 1)
+
+    def test_semicolons_in_literal_headers_do_not_suggest_a_different_delimiter(self):
+        for header in ('"Code;Value;Unit;Verdict"', "Code;Note", "Code,Value;Unit,Verdict"):
+            with self.subTest(header=header):
+                source = self.variant("literal.csv", header + "\n")
+                report = self.check(1, "fail", csv=source)
+                self.assertNotIn("semicolon", json.dumps(report["issues"]))
+
     def test_malformed_csv_and_ambiguous_headers_are_invalid(self):
         inputs = (
             'Code,Value,Unit,Verdict\n"01,12.30,kg,PASS\n',
@@ -345,6 +370,31 @@ class ExportContractCLI(unittest.TestCase):
         self.assert_issue(report, invalid, "csv")
         valid = self.variant("double-quote.csv", prefix + '"x""y,\nz"' + suffix)
         self.check(0, "pass", csv=valid)
+
+    def test_invalid_headers_identify_the_affected_csv_columns(self):
+        for header, location in (
+            ("Code,Value,   ,Verdict", "column 3"),
+            ("Code,Value,Unit,Verdict," + "a" * 129, "column 5"),
+            ("Code,Value,Unit,Verdict,Unit", "columns 3 and 5"),
+        ):
+            with self.subTest(header=header):
+                source = self.variant("headers.csv", header + "\r\n")
+                report = self.check(2, "invalid", csv=source)
+                self.assertEqual(report["issues"][0]["field"], "csv")
+                self.assertIn(location, report["issues"][0]["message"])
+
+    def test_bare_quote_location_uses_physical_lines_and_unicode_columns(self):
+        for newline in ("\n", "\r", "\r\n"):
+            with self.subTest(newline=newline):
+                source = self.variant("bad.csv", newline.join([
+                    '\ufeffCode,Value,Unit,Verdict', '01,12.30,"two', 'lines",PASS', '1,0.08,重"量,PASS',
+                ]))
+                report = self.check(2, "invalid", csv=source)
+                message = report["issues"][0]["message"]
+                self.assertIn("line 4, column 9", message)
+                text = run_cli("--manifest", EXPECTATION, "--csv", source, "--json", NORMAL_JSON)
+                self.assertEqual(text.returncode, 2)
+                self.assertIn(message, text.stdout)
 
     def test_report_cap_keeps_the_later_files_parse_error(self):
         csv = self.variant("many-differences.csv", "Code,Value,Unit,Verdict\n"
@@ -383,6 +433,14 @@ class ExportContractCLI(unittest.TestCase):
         report = self.check(2, "invalid", csv=csv)
         self.assert_issue(report, csv)
 
+    def test_invalid_utf8_reports_byte_position_in_original_file(self):
+        for prefix, position in ((b"", 4), (b"\xef\xbb\xbf", 7)):
+            with self.subTest(prefix=prefix):
+                csv = self.scratch / "invalid.csv"
+                csv.write_bytes(prefix + "重".encode("utf-8") + b"\xff")
+                report = self.check(2, "invalid", csv=csv)
+                self.assertEqual(report["issues"][0]["message"], f"invalid UTF-8 near byte {position}")
+
     def test_file_size_bound_rejects_an_otherwise_valid_export(self):
         limit = 8 * 1024 * 1024
         original = (ROOT / NORMAL_JSON).read_bytes()
@@ -412,6 +470,16 @@ class ExportContractCLI(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn(str(csv), result.stdout)
         self.assertIn("value", result.stdout.lower())
+
+    def test_help_for_renamed_script_on_legacy_stdout(self):
+        script = self.scratch / "导出 校验.py"
+        script.write_bytes(CLI.read_bytes())
+        result = subprocess.run(
+            [sys.executable, str(script), "--help"], cwd=self.scratch, capture_output=True,
+            timeout=10, env={**os.environ, "PYTHONIOENCODING": "ascii:strict"},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--manifest", result.stdout.decode("ascii"))
 
     def test_version_and_usage(self):
         result = run_cli("--version")

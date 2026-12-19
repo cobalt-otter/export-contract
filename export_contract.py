@@ -149,7 +149,8 @@ def read_text(path):
     if len(data) > MAX_BYTES:
         raise InputError("file", f"file exceeds {MAX_BYTES} bytes")
     try:
-        return data.decode("utf-8-sig")
+        # Decode before removing the BOM so errors refer to bytes in the original file.
+        return data.decode("utf-8").removeprefix("\ufeff")
     except UnicodeDecodeError as error:
         raise InputError("file", f"invalid UTF-8 near byte {error.start + 1}") from error
 
@@ -199,7 +200,12 @@ def check_csv_quotes(text):
     opening = text.find('"')
     while opening >= 0:
         if opening and text[opening - 1] not in ",\r\n":
-            raise InputError("csv", f"unexpected quote in unquoted field at character {opening + 1}")
+            # Count physical lines, including newlines inside quoted records.
+            line = (1 + text.count("\n", 0, opening) + text.count("\r", 0, opening)
+                    - text.count("\r\n", 0, opening))
+            column = opening - max(text.rfind("\r", 0, opening), text.rfind("\n", 0, opening))
+            raise InputError("csv", f"line {line}, column {column}: unexpected quote in unquoted field "
+                             f"at character {opening + 1}")
         closing = text.find('"', opening + 1)
         while closing >= 0 and text.startswith('""', closing):
             closing = text.find('"', closing + 2)
@@ -208,8 +214,7 @@ def check_csv_quotes(text):
         opening = text.find('"', closing + 1)
 
 
-def read_csv(path):
-    text = read_text(path)
+def parse_csv(text):
     if "\0" in text:
         raise InputError("csv", "CSV contains a NUL character")
     check_csv_quotes(text)
@@ -225,9 +230,13 @@ def read_csv(path):
             raise InputError("csv", f"CSV header exceeds {MAX_COLUMNS} columns")
         positions = {}
         for index, name in enumerate(header):
-            require_name(name, "csv")
+            try:
+                require_name(name, "csv")
+            except InputError as error:
+                raise InputError("csv", f"CSV header column {index + 1}: {error}") from error
             if name in positions:
-                raise InputError("csv", f"duplicate CSV column {preview(name)}")
+                raise InputError("csv", f"duplicate CSV header {preview(name)} "
+                                 f"in columns {positions[name] + 1} and {index + 1}")
             positions[name] = index
         for index, record in enumerate(reader, start=1):
             if index > MAX_ROWS:
@@ -478,14 +487,47 @@ def inspect_verdict(file, expected, positions_and_values, issues):
     return "mismatch" if differs else "verified"
 
 
+def semicolon_hint(text, contract):
+    # Only diagnose a simple first line. Never reinterpret the data as a different dialect.
+    header = re.match(r"[^\r\n]*", text)[0]
+    if "," in header or not 0 < header.count(";") < MAX_COLUMNS:
+        return ""
+    expected = {field.csv_column for field in contract.fields.values()}
+    if contract.verdict.csv_column is not None:
+        expected.add(contract.verdict.csv_column)
+    if len(expected) < 2 or header in expected:
+        return ""
+    try:
+        columns = next(csv.reader([header], delimiter=";", strict=True))
+    except csv.Error:
+        return ""
+    if expected.issubset(columns):
+        return ". The header looks semicolon-separated. Re-export as comma-separated UTF-8 CSV."
+    return ""
+
+
+def read_csv(path, contract):
+    text = read_text(path)
+    try:
+        header, records = parse_csv(text)
+    except InputError as error:
+        hint = semicolon_hint(text, contract)
+        if not hint:
+            raise
+        raise InputError(error.field, str(error) + hint) from error
+    hint = semicolon_hint(text, contract) if len(header) == 1 else ""
+    return header, records, hint
+
+
 def check_csv(path, contract, issues):
-    header, records = read_csv(path)
+    header, records, hint = read_csv(path, contract)
     selected = {}
     for name, field in contract.fields.items():
         if field.csv_column in header:
             selected[name] = header[field.csv_column]
         else:
-            issues.add(path, name, "missing_column", f"missing CSV column {preview(field.csv_column)}")
+            issues.add(path, name, "missing_column", f"missing CSV column {preview(field.csv_column)}{hint}")
+            hint = ""
     projected = ({name: row[index] for name, index in selected.items()} for row in records)
     compare_rows(contract, path, len(records), projected, issues, key_available=contract.key in selected)
 
@@ -577,6 +619,7 @@ def main(argv=None):
         description=__doc__, allow_abbrev=False,
         epilog="Exit codes: 0 pass, 1 fail, 2 invalid input or usage, 3 unverified verdict.",
     )
+    parser.prog = terminal_label(parser.prog)
     parser.add_argument("--manifest", required=True, help="independent v1 expectation manifest (JSON)")
     parser.add_argument("--csv", required=True, help="downloaded CSV file")
     parser.add_argument("--json", required=True, help="downloaded JSON file")

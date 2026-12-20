@@ -64,4 +64,6 @@ The report gives the total `issue_count` and displays up to 100 diagnostics, pre
 python3 -m unittest discover -s tests -v
 ```
 
-The suite invokes the public CLI with synthetic files. The [workflow](.github/workflows/check.yml) exercises Windows, macOS and Linux. [MIT License](LICENSE) · [Dependency notices](NOTICE.md)
+The suite invokes the public CLI with synthetic files. The [workflow](.github/workflows/check.yml) exercises Windows, macOS and Linux. [MITNC-1.0](LICENSE) · [Dependency notices](NOTICE.md)
+
+本分支中本项目有权授权的原创材料使用 [MITNC-1.0](LICENSE)。已发布的旧版、第三方组件和单独标注许可的快照，均保留各自的原许可。

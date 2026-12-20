@@ -1,6 +1,6 @@
 # Dependencies and notices
 
-ExportContract, its synthetic examples, tests and documentation are original work released under the [MIT License](LICENSE).
+ExportContract, its synthetic examples, tests and documentation are original work released under the [MITNC-1.0](LICENSE).
 
 The command-line tool uses Python and its standard library, including its CSV and JSON parsers. Install Python separately. This repository ships no interpreter, third-party runtime packages, fonts or browser scripts. Python’s license is available from the [Python Software Foundation](https://docs.python.org/3/license.html).
 

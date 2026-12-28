@@ -12,9 +12,10 @@ import re
 import stat
 import sys
 from typing import Optional, Union
+import xml.etree.ElementTree as ET
 
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 MAX_BYTES = 8 * 1024 * 1024
 MAX_ROWS = 10_000
 MAX_COLUMNS = 256
@@ -614,6 +615,44 @@ def print_text(report):
         print(f"{omitted} additional issues omitted")
 
 
+def _xml_safe(value, limit=2000):
+    text = "".join(
+        char for char in str(value)
+        if char in "\t\n\r"
+        or 0x20 <= ord(char) <= 0xD7FF
+        or 0xE000 <= ord(char) <= 0xFFFD
+        or 0x10000 <= ord(char) <= 0x10FFFF
+    )
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def render_junit(report):
+    """Render a JUnit testsuite; every non-pass report maps to failure cases."""
+    status = report["status"]
+    issues = list(report.get("issues", [])) if status != "pass" else [None]
+    if status != "pass" and not issues:
+        issues = [{"code": status, "field": "report", "message": "non-pass status without listed samples"}]
+    failures = 0 if status == "pass" else len(issues)
+    suite = ET.Element("testsuite", {
+        "name": "export-contract", "tests": str(len(issues)),
+        "failures": str(failures), "errors": "0", "skipped": "0",
+    })
+    for item in issues:
+        case = ET.SubElement(suite, "testcase", {
+            "classname": "export-contract",
+            "name": "pass" if item is None else _xml_safe(f"{item.get('code', status)}: {item.get('field', 'check')}"),
+        })
+        if item is not None:
+            failure = ET.SubElement(case, "failure", {
+                "message": _xml_safe(item.get("message", status)),
+                "type": _xml_safe(status),
+            })
+            failure.text = _xml_safe(json.dumps(item, ensure_ascii=False, sort_keys=True), limit=8000)
+    xml_text = ET.tostring(suite, encoding="unicode")
+    # Keep redirected output safe on legacy console encodings via numeric character refs.
+    return '<?xml version="1.0" encoding="utf-8"?>\n' + xml_text.encode("ascii", "xmlcharrefreplace").decode("ascii") + "\n"
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description=__doc__, allow_abbrev=False,
@@ -623,13 +662,15 @@ def main(argv=None):
     parser.add_argument("--manifest", required=True, help="independent v1 expectation manifest (JSON)")
     parser.add_argument("--csv", required=True, help="downloaded CSV file")
     parser.add_argument("--json", required=True, help="downloaded JSON file")
-    parser.add_argument("--format", choices=("text", "json"), default="text", help="report format")
+    parser.add_argument("--format", choices=("text", "json", "junit"), default="text", help="report format")
     parser.add_argument("--version", action="version", version=f"ExportContract {VERSION}")
     args = parser.parse_args(argv)
 
     report = verify(args.manifest, args.csv, args.json)
     if args.format == "json":
         print(json.dumps(report, indent=2, ensure_ascii=True))
+    elif args.format == "junit":
+        sys.stdout.write(render_junit(report))
     else:
         print_text(report)
     return EXIT_CODES[report["status"]]

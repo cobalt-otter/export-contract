@@ -484,7 +484,7 @@ class ExportContractCLI(unittest.TestCase):
     def test_version_and_usage(self):
         result = run_cli("--version")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertTrue(result.stdout.strip().endswith("1.0.0"), result.stdout)
+        self.assertTrue(result.stdout.strip().endswith("1.1.0"), result.stdout)
         result = run_cli("--csv", NORMAL_CSV)
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn("--manifest", result.stderr)

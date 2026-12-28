@@ -12,7 +12,7 @@ Download and extract the source archive. Open a terminal in the directory contai
 python3 export_contract.py --manifest examples/expectation.json --csv examples/normal.csv --json examples/normal.json
 ```
 
-Windows uses the same arguments with `py -3` in place of `python3`. Add `--format json` for machine-readable output. Use `--help` for usage and `--version` for the installed version.
+Windows uses the same arguments with `py -3` in place of `python3`. Add `--format json` for machine-readable output or `--format junit` for JUnit XML on stdout (suitable for redirecting to `report.xml`). Exit codes remain `0` pass, `1` fail, `2` invalid input and `3` unverified in every format; in JUnit XML all non-pass statuses (including `invalid` and `unverified`) produce `<failure>` cases so CI test-report viewers never show a misleading green pass. Use `--help` for usage and `--version` for the installed version.
 
 首次试用时，将上面的 `normal.csv` 换成 `changed-value.csv`。两个文件仍各有两行，但 CSV 中货号 `01` 的重量变成了 `12.31`，预期是 `12.30 kg`。退出码会从 0 变为 1。将 CSV 恢复正常，再把 JSON 换成 `unavailable-verdict.json`，退出码为 3，表示缺少总判定证据。
 
@@ -45,6 +45,8 @@ Prepare the manifest from an approved test case or business rule **before** insp
 | 3 | `unverified` | Row data matched, but verdict evidence is incomplete. |
 
 The report includes `verdict_agreement` independently of the overall `status`. A field mismatch can fail the data check while the verdicts still match. Treat exit 0 as the only fully verified result. Inputs are UTF-8 with optional BOM. CSV uses commas and double-quoted fields.
+
+中文说明：`verdict_agreement` 衡量的是两种格式各自是否提供了**独立预期**要求的总判定（取值 `verified` / `mismatch` / `unverified`），而不是把 CSV 与 JSON 彼此直接对比；`--format junit` 输出 JUnit XML 供 CI 采集（`unverified` 在 XML 中也标为 failure，避免误绿），命令自身退出码不变。请始终坚持独立编写 manifest，本工具不提供也不建议从现有导出反推 manifest，否则两个格式共同出错时无法被发现。
 
 ## Input limits
 
